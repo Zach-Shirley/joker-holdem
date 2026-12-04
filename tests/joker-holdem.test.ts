@@ -116,6 +116,23 @@ describe('Joker on the board', () => {
   });
 });
 
+describe('Joker never doubles a card you already have (unless it is the fifth of a rank)', () => {
+  it('flush: A♥ 2♥ 8♥ + Q♥ + Joker is A-K-Q-8-2, with Joker = K♥', () => {
+    const v = evaluateJoker([...parseCards('Qh Ah 2h 8h Kd 9c'), JOKER]);
+    expect(jokerRanking.short(v)).toBe('Flush');
+    expect(jokerNote(v)).toBe('Joker = K♥');
+  });
+  it('never scores a doubled card in a flush or straight', () => {
+    const six = parseCards('Ah 2h 8h Qh 4c 9d');
+    const v = evaluateJoker([...six, JOKER]);
+    expect(v.wilds![JOKER]).not.toBe(parseCards('Ah')[0]);
+    expect(v.tiebreak).toEqual([14, 13, 12, 8, 2]);
+  });
+  it('may still be the fifth ace when all four are present', () => {
+    expect(evJ('Ac Ad Ah As 2c 3d').category).toBe(FIVE_OF_A_KIND);
+  });
+});
+
 describe('ties', () => {
   it('equal five-of-a-kind (board Joker) scores equal', () => {
     const board = [...parseCards('Ac Ad As 2h'), JOKER];
@@ -143,7 +160,7 @@ describe('ties', () => {
 });
 
 describe('Joker is never worse than the best natural substitute', () => {
-  it('equals the max over all 52 substitutes (random hands)', () => {
+  it('equals the max over all legal substitutes (random hands)', () => {
     let seed = 12345;
     const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff), seed % n);
     for (let t = 0; t < 60; t++) {
@@ -152,7 +169,10 @@ describe('Joker is never worse than the best natural substitute', () => {
       for (let k = 0; k < 6; k++) six.push(pool.splice(rnd(pool.length), 1)[0]);
       const got = evaluateJoker([...six, JOKER]).score;
       let want = 0;
-      for (let c = 0; c < 52; c++) want = Math.max(want, evaluateJoker([...six, c]).score);
+      for (let c = 0; c < 52; c++) {
+        const dupOk = !six.includes(c) || [0, 1, 2, 3].every((su) => six.includes(makeCard((c >> 2) + 2, su)));
+        if (dupOk) want = Math.max(want, evaluateJoker([...six, c]).score);
+      }
       expect(got).toBe(want);
     }
   });

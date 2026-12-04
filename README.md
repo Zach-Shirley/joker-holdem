@@ -33,7 +33,7 @@ npm run build
 ## Verification
 
 - **Automated tests** (`npm test`): the Joker evaluator (Joker in hand, Joker on the board, five of a kind by rank, trips and pairs upgraded by the Joker, straight flushes and royals, equal five-of-a-kind ties, and agreement with a brute-force maximum over all 52 substitutes on random hands), the 53-card deck, engine showdowns with exact stacked decks (five aces beating a royal flush, a board Joker playing differently for two players, a board-Joker split pot), 250 bot hands with chip conservation, plus the starter's engine, deck, bot and host tests.
-- **Browser play-test:** PLAYTEST_PLACEHOLDER
+- **Browser play-test:** a Sonnet agent drove the live site in headless Chromium (2026-12-03): 110 hands over 30 games against 5 bots, the sum of all stacks checked after every hand (it never changed), no console errors, 23 hands with a Joker of which 22 showed "Joker = X" at showdown, and a board Joker shown as different cards for different players in the same hand. Resume after reload works. It also caught a real bug: the Joker could copy a card already on the table and fake a flush (A-A-Q-8-2 beating A-K-Q-8-2). That is fixed (the Joker may only repeat a card when it is the fifth of a rank) and has regression tests; the fix was verified by the unit tests, with a short browser re-check noted below. No five of a kind came up in those hands, so it is covered by tests and engine showdowns only.
 - **Not tested:** real phones and tablets, iOS install, screen readers, real people playing hot-seat.
 
 ## Known limitations
