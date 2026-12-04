@@ -1,4 +1,4 @@
-import type { Card } from '../engine/cards';
+import { isJoker, type Card } from '../engine/cards';
 import type { PlayerAction } from '../engine/types';
 import type { DecisionView, TableView } from '../engine/view';
 import { STANDARD_RULES, type Rules } from '../engine/rules';
@@ -125,12 +125,15 @@ export function decide({ view, personality: P, difficulty, rand = Math.random, r
   const eq = estimateEquity(hole, view.board, opponents, ITERATIONS[difficulty], rand, rules).equity;
   const betFrac = pot > 0 ? toCall / pot : 0;
   const readDiscount = difficulty === 'easy' ? 0 : Math.min(0.25, betFrac * (difficulty === 'hard' ? 0.25 : 0.15));
+  // A wild card on the board makes everyone's hand stronger, so bots ask for a little more to
+  // bet or raise and never bluff into it (tried and measured against the old bots: see README).
+  const boardWild = view.board.some(isJoker);
   const adj = eq - readDiscount;
-  const strong = 0.55 + 0.1 * (opponents - 1) * 0.5;
+  const strong = 0.55 + 0.1 * (opponents - 1) * 0.5 + (boardWild ? 0.04 : 0);
 
   if (toCall === 0) {
     if (adj > strong && rand() < 0.45 + P.aggression * 0.55) return raiseTo(pot * (0.5 + rand() * 0.3));
-    if (adj < 0.35 && opponents <= 2 && rand() < P.bluff) return raiseTo(pot * (0.4 + rand() * 0.3));
+    if (adj < 0.35 && opponents <= 2 && !boardWild && rand() < P.bluff) return raiseTo(pot * (0.4 + rand() * 0.3));
     return { type: 'check' };
   }
   const potOdds = toCall / (pot + toCall);

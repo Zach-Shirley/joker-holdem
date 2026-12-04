@@ -92,3 +92,29 @@ describe('LocalTable host', () => {
     t.destroy();
   });
 });
+
+describe('reloading mid-game', () => {
+  it('resuming deals the same next hand, so a reload cannot re-deal a better one', () => {
+    vi.useFakeTimers();
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    });
+    const set = settings(['human', 'bot', 'bot']);
+    const a = new LocalTable(set, { variant: holdem, prefs: PREFS });
+    a.nextHand();
+    run(a, 0); // play hand 1 to its end: the session is saved with the next deck
+    expect(a.getSnapshot().status).toBe('hand-over');
+    a.nextHand();
+    const hole = (t: LocalTable) => t.getSnapshot().view!.players.find((p) => p.id === t.getSnapshot().viewerId)!.hole;
+    const first = hole(a).slice();
+    a.destroy();
+    const b = new LocalTable(set, { variant: holdem, prefs: PREFS, resume: true });
+    b.nextHand();
+    expect(hole(b)).toEqual(first);
+    b.destroy();
+    vi.unstubAllGlobals();
+  });
+});

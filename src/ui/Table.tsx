@@ -178,7 +178,7 @@ function WinnerBanner({ snap, bestByPlayer }: { snap: Snapshot; bestByPlayer: Ma
   const results = view.results ?? [];
   const notes = view.events.filter((e) => e.t === 'note').map((e) => (e.t === 'note' ? e.text : ''));
   return (
-    <div className="winner-banner">
+    <div className={`winner-banner ${results.some((r) => r.description?.startsWith('Five of a Kind')) ? 'five' : ''}`}>
       {results.map((r, k) => {
         const best = r.description ? bestByPlayer.get(r.winners[0]) : undefined;
         const split = r.winners.length > 1;

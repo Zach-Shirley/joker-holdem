@@ -4,9 +4,17 @@ No-Limit Texas Hold'em with one wild Joker in the deck. A Joker in your hand is 
 
 **Play:** https://joker-holdem.vercel.app
 
-**Status:** Playable and play-tested (December 2026). Installs as an app and plays offline. Desktop browser is the target; phones work but aren't polished.
+![A Joker hand at showdown: the board Joker is a different card for each player](docs/table.jpg)
+
+**Status:** Playable and play-tested (December 2026). Phone layout, a Joker sparkle sound and a five-of-a-kind celebration were added in a polish pass. Installs as an app and plays offline. Desktop browser is the target; phones work but aren't polished.
 
 ## How to play
+
+1. **Sit down.** Pick "Vs bots" (you plus up to five bots, three skill levels) or "Hot-seat" (friends share one screen, cards hide between turns). Everyone starts with 1,000 chips and blinds of 5/10 that go up every 10 hands.
+2. **Bet like Hold'em.** You get two cards, then the flop, turn and river, with a betting round each time. Fold, check/call, or raise. Last player with chips wins.
+3. **Watch for the Joker.** It is wild, glows gold and plays a sparkle sound when it turns up. Showdown tells you what it became.
+
+The rules in detail:
 
 - The deck has 53 cards: 52 plus one Joker. Everything else is ordinary No-Limit Hold'em (blinds, four betting rounds, side pots).
 - **Joker in your hand:** wild for you. It counts as any rank and suit, picked automatically to make your best hand. You never choose, so there are no misclicks.
@@ -16,6 +24,8 @@ No-Limit Texas Hold'em with one wild Joker in the deck. A Joker in your hand is 
 - The Joker can be burned like any card, so some hands never see it.
 
 Hand ranking, best first: five of a kind, royal flush, straight flush, four of a kind, full house, flush, straight, three of a kind, two pair, one pair, high card.
+
+On a phone the table shrinks to fit, the action bar sticks to the bottom and the buttons are thumb-sized. ![Phone layout](docs/mobile.jpg)
 
 Keys: F fold, C/K/Space check or call, R/B/Enter bet or raise, A all-in, 1/2/3 size to half/two-thirds/pot, N or Enter next hand.
 
@@ -39,9 +49,9 @@ npm run build
 ## Known limitations
 
 - No online multiplayer; hot-seat only.
-- Bots are heuristic: Chen-style preflop play and equity against random hands. They aren't tuned for the Joker beyond using the real 53-card deck in their equity.
+- Bots are heuristic: Chen-style preflop play and equity against random hands, with the real 53-card deck, an unbeatable-hand preflop shove with a Joker in hand, and extra caution (no bluffing) when a Joker is on the board. I tried making them harder to exploit (a bigger fold threshold against bets, and a softer preflop Joker score) and tested them heads-up against the original bots over 3,000 hands per setting; both versions did no better and the first did worse, so I reverted them. Differences of a few thousand chips over 500 hands are noise at this sample size, so I can't claim the bots are stronger than the starter's.
 - Betting structure (No-Limit with blinds) is my choice; the source video only showed an all-in and a call.
-- No rebuys; busted players are out.
+- No rebuys; busted players are out. Reloading the page during the first hand of a game starts over (there is nothing saved yet); after that, the next hand's shuffled deck is saved, so a reload cannot re-deal a better hand.
 
 ## Story
 

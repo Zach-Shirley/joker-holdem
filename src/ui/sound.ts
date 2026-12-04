@@ -70,4 +70,14 @@ export const sfx = {
     tone(1320, 0.3, 0.1, 'sine', 0.24);
   },
   turn: () => tone(880, 0.12, 0.08, 'sine'),
+  /** A Joker turns up in your hand or on the board: a short rising sparkle. */
+  joker: () => {
+    [1046, 1318, 1568, 2093].forEach((f, k) => tone(f, 0.22, 0.07, 'triangle', k * 0.07));
+    noise(0.25, 6000, 0.12, 2);
+  },
+  /** Five of a kind: a big gold chord. */
+  five: () => {
+    [523, 659, 784, 1047].forEach((f) => tone(f, 0.9, 0.09, 'sawtooth'));
+    [1047, 1319, 1568, 2093].forEach((f, k) => tone(f, 0.5, 0.08, 'triangle', 0.15 + k * 0.1));
+  },
 };

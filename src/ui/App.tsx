@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { isJoker } from '../engine/cards';
 import type { PlayerAction } from '../engine/types';
 import { LocalTable, type Snapshot } from '../host/table';
 import { DEFAULT_SETTINGS, loadJSON, saveJSON, type GameSettings, type Preferences } from '../host/settings';
@@ -187,15 +188,18 @@ function useSounds(snap: Snapshot) {
     const v = snap.view;
     if (!p || !v) return;
     const pv = p.view;
-    if (!pv || pv.handNumber !== v.handNumber) { sfx.card(); return; }
+    const mine = v.players.find((x) => x.id === snap.viewerId)?.hole ?? [];
+    if (!pv || pv.handNumber !== v.handNumber) { if (mine.some((c) => c !== null && isJoker(c))) sfx.joker(); else sfx.card(); return; }
+    if (v.board.some(isJoker) && !pv.board.some(isJoker)) sfx.joker();
     const added = v.events.slice(pv.events.length);
     for (const e of added) {
-      if (e.t === 'street') sfx.card();
+      if (e.t === 'street') { if (!v.board.some(isJoker) || pv.board.some(isJoker)) sfx.card(); }
       else if (e.t === 'action') {
         if (e.type === 'fold') sfx.fold();
         else if (e.type === 'check') sfx.check();
         else sfx.chips();
-      } else if (e.t === 'award' && e.id === snap.viewerId) sfx.win();
+      } else if (e.t === 'award' && e.description?.startsWith('Five of a Kind')) sfx.five();
+      else if (e.t === 'award' && e.id === snap.viewerId) sfx.win();
       else if (e.t === 'reveal') sfx.turn();
     }
     if (v.legal && !pv.legal) sfx.turn();

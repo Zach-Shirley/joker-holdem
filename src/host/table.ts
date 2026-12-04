@@ -55,6 +55,8 @@ interface SavedSession {
   buttonSeat: number;
   handNumber: number;
   carry: number;
+  /** The shuffled deck for the next hand, saved so reloading can't re-deal a better one. */
+  nextDeck?: number[];
 }
 
 export function savedSession(): SavedSession | null {
@@ -71,6 +73,7 @@ export class LocalTable {
   private buttonSeat = -1;
   private handNumber = 0;
   private carry = 0;
+  private nextDeck: number[] | null = null;
   private status: TableStatus = 'hand-over';
   private thinkingId: string | null = null;
   /** Hot-seat: the human currently looking at the screen. */
@@ -91,6 +94,7 @@ export class LocalTable {
       this.buttonSeat = saved.buttonSeat;
       this.handNumber = saved.handNumber;
       this.carry = saved.carry;
+      this.nextDeck = Array.isArray(saved.nextDeck) && saved.nextDeck.length === this.variant.rules.deck().length ? saved.nextDeck : null;
     } else {
       this.seatPlayers();
     }
@@ -228,8 +232,10 @@ export class LocalTable {
     const buttonIdx = dealt.findIndex((p) => p.seat === b);
     this.handNumber++;
     const { sb, bb } = this.blinds();
+    const deck = this.nextDeck ?? shuffle(this.variant.rules.deck());
+    this.nextDeck = null;
     this.hand = startHand({ smallBlind: sb, bigBlind: bb, ante: 0 }, dealt, buttonIdx, {
-      handNumber: this.handNumber, rules: this.variant.rules, carryIn: this.carry,
+      handNumber: this.handNumber, rules: this.variant.rules, carryIn: this.carry, deck,
     });
     this.carry = 0;
     this.revealedTo = null;
@@ -379,8 +385,9 @@ export class LocalTable {
       LocalTable.clearSession();
       return;
     }
+    this.nextDeck ??= shuffle(this.variant.rules.deck());
     const data: SavedSession = {
-      settings: this.settings, players: this.players, buttonSeat: this.buttonSeat, handNumber: this.handNumber, carry: this.carry,
+      settings: this.settings, players: this.players, buttonSeat: this.buttonSeat, handNumber: this.handNumber, carry: this.carry, nextDeck: this.nextDeck,
     };
     saveJSON('session', data);
   }
