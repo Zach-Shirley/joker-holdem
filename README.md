@@ -49,7 +49,7 @@ npm run build
 ## Known limitations
 
 - No online multiplayer; hot-seat only.
-- Bots are heuristic: Chen-style preflop play and equity against random hands, with the real 53-card deck, an unbeatable-hand preflop shove with a Joker in hand, and extra caution (no bluffing) when a Joker is on the board. I tried making them harder to exploit (a bigger fold threshold against bets, and a softer preflop Joker score) and tested them heads-up against the original bots over 3,000 hands per setting; both versions did no better and the first did worse, so I reverted them. Differences of a few thousand chips over 500 hands are noise at this sample size, so I can't claim the bots are stronger than the starter's.
+- Bots are heuristic: Chen-style preflop play and equity against random hands, with the real 53-card deck, a Joker in hand treated as the best possible start, and extra caution (no bluffing) when a Joker is on the board. I tried making them harder to exploit (a bigger fold threshold against bets, and a softer preflop Joker score) and tested them heads-up against the original bots over 3,000 hands per setting; both versions did no better and the first did worse, so I reverted them. Differences of a few thousand chips over 500 hands are noise at this sample size, so I can't claim the bots are stronger than the starter's.
 - Betting structure (No-Limit with blinds) is my choice; the source video only showed an all-in and a call.
 - No rebuys; busted players are out. Reloading the page during the first hand of a game starts over (there is nothing saved yet); after that, the next hand's shuffled deck is saved, so a reload cannot re-deal a better hand.
 
