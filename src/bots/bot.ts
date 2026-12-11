@@ -29,11 +29,41 @@ export const PERSONALITIES: Personality[] = [
 ];
 
 const ITERATIONS: Record<Difficulty, number> = { easy: 120, medium: 350, hard: 700 };
-/** Random decision noise: easy bots misplay more often. */
-const NOISE: Record<Difficulty, number> = { easy: 0.12, medium: 0.05, hard: 0.02 };
+/** Random decision noise: how often a bot simply misplays. */
+const NOISE: Record<Difficulty, number> = { easy: 0.12, medium: 0.04, hard: 0 };
 
-const OPEN_THRESHOLD: Record<string, number> = {
-  UTG: 9, 'UTG+1': 9, MP: 8, LJ: 8, HJ: 7.5, CO: 7, BTN: 6, SB: 7, BB: 7, 'BTN/SB': 6,
+/**
+ * What makes the levels different. Hand ranges are the share of all starting hands
+ * (0.2 = the best 20%), given for a full table and for heads-up.
+ */
+interface Skill {
+  /** Share of hands it raises with when nobody has raised yet. */
+  open: [number, number];
+  /** Share it will at least limp in with. */
+  limp: [number, number];
+  /** Share it calls a normal-sized raise with. */
+  defend: [number, number];
+  /** Share it re-raises with. */
+  reraise: [number, number];
+  /** How much personality moves the ranges (skilled players stray less). */
+  quirk: number;
+  /** How much a big bet lowers its opinion of its own hand. */
+  read: number;
+  /** Extra equity it wants beyond the pot odds before calling; negative calls too much. */
+  callMargin: number;
+}
+
+const SKILL: Record<Difficulty, Skill> = {
+  // Plays too many hands, mostly by calling, and pays off big bets.
+  easy: { open: [0.06, 0.1], limp: [0.6, 0.8], defend: [0.4, 0.6], reraise: [0.015, 0.025], quirk: 1, read: 0, callMargin: -0.1 },
+  medium: { open: [0.16, 0.36], limp: [0.3, 0.65], defend: [0.24, 0.48], reraise: [0.04, 0.08], quirk: 0.8, read: 0.1, callMargin: 0 },
+  // Raises or folds, defends sensibly, and believes big bets.
+  hard: { open: [0.24, 0.7], limp: [0.27, 0.78], defend: [0.2, 0.58], reraise: [0.07, 0.13], quirk: 0.4, read: 0.16, callMargin: 0.01 },
+};
+
+/** Position's effect on how wide a bot opens at a full table. */
+const POSITION_WIDTH: Record<string, number> = {
+  UTG: 0.6, 'UTG+1': 0.65, MP: 0.75, LJ: 0.8, HJ: 0.9, CO: 1.15, BTN: 1.5, SB: 1.1, BB: 1, 'BTN/SB': 1,
 };
 
 export interface BotContext {
@@ -57,6 +87,31 @@ export function chooseDefault({ decision }: ChoiceContext): string {
   return decision.defaultChoice;
 }
 
+/**
+ * Where a starting hand ranks among all starting hands: 1 is the best, 0 the worst.
+ * Two-card hands are ranked with the Chen formula over this variant's deck.
+ */
+const chenRanks = new Map<string, number[]>();
+export function preflopStrength(hole: Card[], _difficulty: Difficulty, rand: () => number, rules: Rules): number {
+  let scores = chenRanks.get(rules.id);
+  if (!scores) {
+    const deck = rules.deck();
+    scores = [];
+    for (let a = 0; a < deck.length; a++) for (let b = a + 1; b < deck.length; b++) scores.push(chenScore(deck[a], deck[b]));
+    scores.sort((x, y) => x - y);
+    chenRanks.set(rules.id, scores);
+  }
+  const mine = chenScore(hole[0], hole[1]);
+  let below = 0;
+  let same = 0;
+  for (const s of scores) {
+    if (s < mine) below++;
+    else if (s === mine) same++;
+  }
+  // Chen scores come in steps, so spread ties to keep the ranges the intended width.
+  return (below + same * rand()) / scores.length;
+}
+
 /** Choose a legal action for the bot whose turn it is, from its own view only. */
 export function decide({ view, personality: P, difficulty, rand = Math.random, rules = STANDARD_RULES }: BotContext): PlayerAction {
   const la = view.legal;
@@ -67,7 +122,7 @@ export function decide({ view, personality: P, difficulty, rand = Math.random, r
   const pot = view.pot;
   const toCall = la.callAmount;
   const opponents = view.players.filter((p) => p.id !== me.id && !p.folded).length;
-  const noise = NOISE[difficulty];
+  const skill = SKILL[difficulty];
 
   const check = (): PlayerAction => (la.canCheck ? { type: 'check' } : { type: 'fold' });
   const call = (): PlayerAction => (la.canCall ? { type: 'call' } : { type: 'check' });
@@ -83,7 +138,7 @@ export function decide({ view, personality: P, difficulty, rand = Math.random, r
   };
 
   // Occasional random mistakes, scaled by difficulty.
-  if (rand() < noise) {
+  if (rand() < NOISE[difficulty]) {
     const r = rand();
     if (r < 0.5) return la.canCheck ? { type: 'check' } : { type: 'call' };
     if (r < 0.8) return check();
@@ -91,55 +146,84 @@ export function decide({ view, personality: P, difficulty, rand = Math.random, r
   }
 
   if (view.street === 'preflop') {
-    const score = chenScore(hole[0], hole[1]) + (rand() - 0.5) * 2 * (difficulty === 'easy' ? 1.5 : 0.7);
-    const facingRaise = view.currentBet > bb;
+    // 0 is the best possible start, 1 the worst: "is this hand in my top x%?"
+    const top = 1 - preflopStrength(hole, difficulty, rand, rules) + (rand() - 0.5) * (difficulty === 'easy' ? 0.2 : 0.04);
+    const headsUp = view.players.length === 2;
+    const i = headsUp ? 1 : 0;
+    const seat = headsUp ? 1 : POSITION_WIDTH[me.position] ?? 1;
+    const loose = 1 - P.tightness * 0.1 * skill.quirk;
+    const pushy = 1 + (P.aggression - 0.5) * 0.8 * skill.quirk;
     const effBB = (me.stack + me.committed) / bb;
-    const openNeed = (OPEN_THRESHOLD[me.position] ?? 8) + P.tightness;
-    if (!facingRaise) {
+    const short = effBB <= 12 && difficulty !== 'easy';
+
+    if (view.currentBet <= bb) {
       // Unopened or limped pot.
-      if (score >= openNeed) {
-        if (effBB <= 12 && score >= openNeed + 1) return raiseTo(la.maxRaiseTo);
+      const open = skill.open[i] * seat * loose * pushy;
+      if (top < open) {
+        if (short) return raiseTo(la.maxRaiseTo);
         const limpers = view.players.filter((p) => p.committed === bb && p.id !== me.id && p.position !== 'BB').length;
-        if (score >= openNeed + 3 || rand() < 0.35 + P.aggression * 0.65) return raiseTo(bb * (2.5 + rand() * 0.5) + limpers * bb);
-        return call();
+        return raiseTo(bb * (2.5 + rand() * 0.5) + limpers * bb);
       }
       if (la.canCheck) return { type: 'check' };
-      // Loose players limp or complete the small blind with marginal hands.
-      if (score >= openNeed - 2 - P.stickiness * 2 && toCall <= bb) return call();
+      if (top < skill.limp[i] * seat * loose && toCall <= bb) return call();
       return { type: 'fold' };
     }
-    // Facing a raise.
+    // Facing a raise: the bigger it is, the fewer hands continue.
     const raiseBB = view.currentBet / bb;
-    const threeBetNeed = 11.5 + P.tightness * 0.7 - P.aggression;
-    const callNeed = 7.5 + P.tightness + Math.min(4, raiseBB / 4) - P.stickiness * 2;
-    if (score >= threeBetNeed) {
-      if (score >= 16 || effBB <= 20) return raiseTo(la.maxRaiseTo);
+    // Short stacks have less to lose per hand, so a raise "costs" less of the range.
+    const size = Math.min(1, Math.pow(4 / Math.max(4, raiseBB), difficulty === 'easy' ? 0.35 : 0.65));
+    const reraise = skill.reraise[i] * loose * pushy;
+    if (top < reraise * Math.max(0.35, size)) {
+      if (short || effBB <= 20 || raiseBB * 3 >= effBB * 0.4) return raiseTo(la.maxRaiseTo);
       return raiseTo(view.currentBet * (2.8 + rand() * 0.6));
     }
-    if (score >= callNeed && toCall <= me.stack) return call();
-    if (score >= callNeed - 1.5 && toCall / (pot + toCall) < 0.25) return call();
-    return la.canCheck ? { type: 'check' } : { type: 'fold' };
+    const defend = Math.max(difficulty === 'easy' ? 0.12 : 0.07, skill.defend[i] * loose * size * (1 + P.stickiness * 0.3 * skill.quirk));
+    if (top < defend) return call();
+    if (la.canCheck) return { type: 'check' };
+    if (top < defend * 1.4 && toCall / (pot + toCall) < 0.22) return call();
+    return { type: 'fold' };
   }
 
   // Postflop: equity versus random hands, discounted when facing heavy betting.
-  const eq = estimateEquity(hole, view.board, opponents, ITERATIONS[difficulty], rand, rules).equity;
+  const eq = estimateEquity(hole, view.board, opponents, Math.ceil(ITERATIONS[difficulty] / (hole.length > 2 ? 4 : 1)), rand, rules).equity;
   const betFrac = pot > 0 ? toCall / pot : 0;
-  const readDiscount = difficulty === 'easy' ? 0 : Math.min(0.25, betFrac * (difficulty === 'hard' ? 0.25 : 0.15));
+  const adj = eq - Math.min(0.28, betFrac * skill.read);
   // A wild card on the board makes everyone's hand stronger, so bots ask for a little more to
-  // bet or raise and never bluff into it (tried and measured against the old bots: see README).
+  // bet or raise and never bluff into it.
   const boardWild = view.board.some(isJoker);
-  const adj = eq - readDiscount;
-  const strong = 0.55 + 0.1 * (opponents - 1) * 0.5 + (boardWild ? 0.04 : 0);
+  // The equity that counts as a strong hand against this many opponents.
+  const strong = (opponents <= 1 ? 0.6 : opponents === 2 ? 0.5 : 0.42) + (boardWild ? 0.04 : 0);
+  const cardsToCome = view.board.length < 5;
 
+  if (difficulty === 'easy') {
+    // Passive: bets only very good hands, small, and calls far too often.
+    if (toCall === 0) {
+      if (eq > strong + 0.15 && rand() < 0.25 + P.aggression * 0.4) return raiseTo(pot * (0.3 + rand() * 0.2));
+      return { type: 'check' };
+    }
+    if (eq > 0.9 && rand() < P.aggression * 0.5) return raiseTo(view.currentBet * 2);
+    return eq > toCall / (pot + toCall) + skill.callMargin - P.stickiness * 0.08 ? call() : { type: 'fold' };
+  }
+
+  const hard = difficulty === 'hard';
   if (toCall === 0) {
-    if (adj > strong && rand() < 0.45 + P.aggression * 0.55) return raiseTo(pot * (0.5 + rand() * 0.3));
-    if (adj < 0.35 && opponents <= 2 && !boardWild && rand() < P.bluff) return raiseTo(pot * (0.4 + rand() * 0.3));
+    if (adj > strong + (hard ? 0 : 0.03) && rand() < (hard ? 0.9 : 0.45 + P.aggression * 0.4)) {
+      return raiseTo(pot * (hard ? 0.6 + rand() * 0.25 : 0.45 + rand() * 0.3));
+    }
+    if (opponents <= 2 && !boardWild) {
+      // Hard bluffs at a steady rate, more often with a hand that can still improve.
+      const draw = hard && cardsToCome && eq > 0.3 && eq < strong;
+      const bluffRate = draw ? 0.3 + P.bluff * 0.5 : eq < 0.35 ? P.bluff * (hard ? 1 : 0.8) : 0;
+      if (rand() < bluffRate / opponents) return raiseTo(pot * (hard ? 0.6 + rand() * 0.15 : 0.4 + rand() * 0.3));
+    }
     return { type: 'check' };
   }
   const potOdds = toCall / (pot + toCall);
-  if (adj > strong + 0.15 && rand() < P.aggression) return raiseTo(view.currentBet * 2.5 + pot * 0.3);
-  const margin = 0.04 - P.stickiness * 0.08;
-  if (adj > potOdds + margin) return call();
+  if (adj > strong + (hard ? 0.14 : 0.18) && rand() < (hard ? 0.8 : P.aggression * 0.8)) return raiseTo(view.currentBet * 2.5 + pot * 0.3);
+  const margin = skill.callMargin - (P.stickiness - 0.4) * 0.1 * skill.quirk;
+  // With cards to come and money behind, a hand that is nearly priced in is still worth a call.
+  const implied = hard && cardsToCome && me.stack > toCall * 4 ? 0.04 : 0;
+  if (adj + implied > potOdds + margin) return call();
   return { type: 'fold' };
 }
 
