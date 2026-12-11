@@ -24,6 +24,9 @@ export function App() {
   const [bestTick, setBestTick] = useState(0);
 
   const start = (s: GameSettings, resume = false, run: LadderRun | null = null) => {
+    // A challenge run is saved beside the table, so Resume after a reload stays on the ladder.
+    if (resume) run = loadJSON<LadderRun | null>('ladderRun', null);
+    else saveJSON('ladderRun', run);
     setLadder(run);
     if (!resume) {
       if (!run) saveJSON('settings', s);
@@ -60,6 +63,8 @@ function Game({ table, ladder, onQuit, onRestart, onLadderNext, onLadderAgain, o
   onLadderNext: () => void; onLadderAgain: () => void; onLadderResult: () => void;
 }) {
   const snap = useSnapshot(table);
+  // On small screens the page scrolls, so a new game must start at the top of the table.
+  useEffect(() => { window.scrollTo(0, 0); }, [table]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(() => !tutorialSeen());
   const [stats, resetStats] = useStats(snap);
