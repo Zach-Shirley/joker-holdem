@@ -51,7 +51,7 @@ npm run build
 - No online multiplayer; hot-seat only.
 - Bots are heuristic and the three levels play differently. **Easy** plays too many hands, mostly calls, bets small and rarely bluffs. **Medium** raises its good hands and eases off against big bets. **Hard** raises or folds before the flop, bets its strong hands and draws, and takes big bets more seriously. None of them model your tendencies, so a patient player can still beat them. A Joker in hand counts as the best possible start, and bots don't bluff into a Joker on the board. Measured bot against bot by simulation (2026-12-11, heads-up, same deals played from both sides, postflop equity at a fifth of the in-game sample count to keep it fast): over 1,600 hands Hard won 275 ±72 big blinds per 100 from Easy and Medium won 96 ±42 from Easy; Hard's edge over Medium (29 ±60) is too small to separate from luck in that test. Over 200 Ladder-format matches each, Hard beat Easy 72% of the time, Medium beat Easy 62% and Hard beat Medium 56%.
 - Betting structure (No-Limit with blinds) is my choice; the source video only showed an all-in and a call.
-- No rebuys; busted players are out. Reloading the page during the first hand of a game starts over (there is nothing saved yet); after that, the next hand's shuffled deck is saved, so a reload cannot re-deal a better hand.
+- No rebuys; busted players are out. The hand in progress and the next deck are saved, so a reload picks up where you left and cannot re-deal.
 
 ## Story
 
